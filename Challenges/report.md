@@ -154,15 +154,14 @@ Gli iperparametri sono scelti in base all'accuracy in cross-validation sul train
      C'è overfitting? In cosa differiscono ID3 e CART? -->
 > **Commento:** ID3 crea un ramo per ogni valore della feature. Con valori continui, quasi tutti distinti, i rami contengono pochissimi esempi: l'information gain risulta alto, ma l'albero memorizza il training e non sa trattare valori mai visti. Per questo le feature sono discretizzate. Con pochi bin si perde dettaglio (CV 0.942 con 3 bin), con troppi ogni ramo ha meno esempi (0.965 con 10); il valore migliore è 6 (0.984).
 
-Per CART l'accuracy in CV cresce con la profondità fino a max_depth=7 e poi resta costante, perché l'albero non cresce oltre. L'accuracy sul training è 1.0 contro 0.978 in CV: c'è un leggero overfitting, ma aumentare il limite di profondità non peggiora la validazione. ID3 usa rami multipli su feature discretizzate in anticipo, CART fa split binari e sceglie le soglie da sé. I due risultati in CV (0.984 ± 0.009 e 0.978 ± 0.015) sono compatibili entro una deviazione standard.
+Per CART l'accuracy in CV cresce con la profondità fino a max_depth=7 e poi resta costante, perché l'albero non cresce oltre. L'accuracy sul training è 1.0 contro 0.977 in CV: c'è un leggero overfitting, ma aumentare il limite di profondità non peggiora la validazione. ID3 usa rami multipli su feature discretizzate in anticipo, CART fa split binari e sceglie le soglie da sé. I due risultati in CV (0.984 ± 0.009 e 0.977 ± 0.015) sono compatibili entro una deviazione standard.
 ### 4.3 Gaussian Naive Bayes
 
 Usato con i parametri predefiniti, senza ricerca di iperparametri. Accuracy CV: 0.8412 ± 0.0362.
 
 <!-- Perché è il modello peggiore? Le ipotesi (indipendenza condizionale, distribuzioni gaussiane) reggono?
      Si può regolarizzare? -->
-> **Commento:** _da scrivere_
-
+> **Commento:** Gaussian Naive Bayes è il modello peggiore (accuracy 0.860, 52 errori sul test), probabilmente perché entrambe le sue ipotesi sono violate. Le feature non sono indipendenti data la classe, in particolare skewness e curtosis. Inoltre diverse distribuzioni non sono gaussiane: skewness ha più picchi, mentre curtosis ed entropy sono asimmetriche. Il modello non ha un vero parametro di regolarizzazione: var_smoothing serve alla stabilità numerica ed è stato lasciato al valore predefinito.
 ### 4.4 k-NN
 
 - **Iperparametro:** `k` dispari da 1 a 19.
@@ -171,8 +170,7 @@ Usato con i parametri predefiniti, senza ricerca di iperparametri. Accuracy CV: 
 ![Effetto di k](figure/knn_curva_k.png)
 
 <!-- Che ruolo ha k nella regolarizzazione? k=1 è una scelta affidabile o c'è rischio di overfitting? -->
-> **Commento:** _da scrivere_
-
+> **Commento:**k controlla la regolarizzazione: un valore piccolo dà un confine frastagliato, che segue i singoli punti, uno grande un confine più liscio. Con k=1 l'accuracy sul training puo essere unicamente 1, il punto piu' vicino a se e proprio se stessi, quindi non è informativa. Cross-validation (0.998) e test (0.997), calcolati su esempi non in memoria, mostrano che il modello generalizza bene su dati di questo tipo. Le prestazioni variano poco con k (circa 0.994–0.998) e i valori provati sono compatibili entro una deviazione standard. È stato scelto il massimo, k=1.
 ## 5. Confronto finale sul test set
 
 | Modello | Accuracy CV | Accuracy | Precision | Recall | F1 |
@@ -199,26 +197,27 @@ Errori sui 372 esempi di test:
 
 <!-- Quali modelli battono la baseline e di quanto? Le differenze tra i migliori sono significative?
      (1 errore = circa 0.27% di accuracy) I risultati sul test sono coerenti con la CV? -->
-> **Commento:** _da scrivere_
+> **Commento:**Tutti i modelli superano nettamente la baseline (accuracy 0.548): Naive Bayes arriva a 0.860, gli altri sono tutti sopra 0.98. Il k-NN ha il risultato migliore (1 errore), ma le differenze con ID3 e CART (2 errori) e con la logistic (5) sono di pochi esempi su 372, e con un altro split la classifica tra questi modelli potrebbe cambiare. Il distacco di Naive Bayes (52 errori) è invece troppo grande per dipendere dallo split: deriva dalle ipotesi del modello. I risultati sul test sono coerenti con la cross-validation, con scarti di circa due punti al massimo.
 
 ### 5.2 Tipo di errore
 
 <!-- Che cosa rappresenta la classe 1? Costa di più un falso positivo o un falso negativo?
      Quale modello conviene di conseguenza? -->
-> **Commento:** _da scrivere_
+> **Commento:** La classe 1 è trattata come positiva. La descrizione dei dati usata non specifica se corrisponda alle banconote false, quindi l'analisi assume che sia così: un falso positivo è una banconota vera scartata, un falso negativo una falsa accettata. Si considera più grave il falso positivo, ad esempio dove rifiutare banconote vere blocca il servizio ai clienti: è preferibile il CART, l'unico senza falsi positivi
 
 ### 5.3 Collegamento con l'unsupervised learning
 
 <!-- PCA, k-means, t-SNE e DBSCAN facevano prevedere questi risultati?
      Perché k-means fallisce mentre k-NN funziona bene? -->
-> **Commento:** _da scrivere_
+> **Commento:** t-SNE e DBSCAN mostravano che le classi formano gruppi densi e quasi puri, anche se numerosi e di forma irregolare. Questo faceva prevedere buoni risultati per i metodi locali, come il k-NN, che decide in base agli esempi vicini. k-means fallisce perché cerca due gruppi compatti attorno a due centri, senza usare le etichette, e le classi non sono fatte così. Il suo fallimento, come la sovrapposizione su PC1-PC2, non implica che il problema sia difficile per un modello supervisionato: la logistic, con un confine lineare sulle quattro feature, raggiunge 0.987.
 
 ### 5.4 Possibili miglioramenti
 
 <!-- Es. feature polinomiali per la logistic, random forest, trasformazione Yeo-Johnson per Naive Bayes -->
-> **Commento:** _da scrivere_
+> **Commento:** Per Gaussian Naive Bayes si può applicare la PCA prima del modello, che rende le feature non correlate (ma non necessariamente indipendenti data la classe, né gaussiane): in cross-validation l'accuracy passa da 0.841 a 0.977.
 
 ## 6. Conclusioni
 
 <!-- 3-5 frasi: modello scelto e perché, cosa si è capito dei dati, limiti principali -->
-> _Da scrivere_
+> Si sceglie il CART (max_depth=7): sul test ha accuracy 0.995 e precision 1, cioè nessun falso positivo, l'errore ritenuto più grave, con 2 falsi negativi; inoltre le sue regole sono leggibili. Le classi sono ben separate localmente, ma non formano due blocchi compatti: per questo k-means fallisce, mentre k-NN e alberi funzionano molto bene.
+I limiti principali: le differenze tra i modelli migliori sono di pochi esempi e possono dipendere dallo split (random_state); il CART è stato preferito guardando i risultati sul test, che quindi per questa scelta sono una stima ottimistica, e in cross-validation è il più basso dopo Naive Bayes (0.977); il dataset è piccolo, con sole quattro feature.

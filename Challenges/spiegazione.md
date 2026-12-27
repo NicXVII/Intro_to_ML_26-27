@@ -13,7 +13,7 @@ Il problema è decidere a quale di due classi appartiene una banconota, partendo
 
 **Risultato:** k-NN, alberi e logistic regression sbagliano da 1 a 5 esempi su 372, Naive Bayes 52. Le classi sono ben separate, ma non formano due gruppi compatti: per questo k-means non le trova.
 
-## 1. Preparazione dei dati [5-14]
+## 1. Preparazione dei dati [5-15]
 
 **Le feature.** `variance`, `skewness`, `curtosis` ed `entropy` descrivono l'immagine (le prime tre dopo una trasformata wavelet). Attenzione al nome: `skewness` è una feature, mentre `X_train.skew()` calcola l'asimmetria della distribuzione di ogni feature.
 
@@ -26,15 +26,15 @@ Il problema è decidere a quale di due classi appartiene una banconota, partendo
 - `shuffle=True`: nel file ci sono prima tutte le righe di classe 0 e poi quelle di classe 1. Senza mescolare, il test conterrebbe una sola classe.
 - `stratify=y`: mantiene le stesse proporzioni delle classi nelle due parti.
 
-**Scaling [16].** `StandardScaler` porta ogni feature a media 0 e deviazione standard 1. Serve ai metodi che usano distanze, varianze o penalità sui pesi: PCA, k-means, DBSCAN, t-SNE, k-NN e logistic regolarizzata. Non serve ad alberi e Gaussian Naive Bayes. Media e deviazione si calcolano solo sul training, per non far trapelare informazioni dal test (*data leakage*).
+**Scaling [17].** `StandardScaler` porta ogni feature a media 0 e deviazione standard 1. Serve ai metodi che usano distanze, varianze o penalità sui pesi: PCA, k-means, DBSCAN, t-SNE, k-NN e logistic regolarizzata. Non serve ad alberi e Gaussian Naive Bayes. Media e deviazione si calcolano solo sul training, per non far trapelare informazioni dal test (*data leakage*).
 
-## 2. Unsupervised learning [15-34]
+## 2. Unsupervised learning [16-35]
 
 Qui gli algoritmi non vedono le classi. Le etichette servono dopo, per colorare i grafici e misurare la corrispondenza tra cluster e classi.
 
 **La metrica: ARI.** L'Adjusted Rand Index confronta due raggruppamenti: vale 1 se coincidono e circa 0 se l'accordo è casuale. Non dipende dai nomi dei cluster.
 
-### PCA, implementata a mano [17-20]
+### PCA, implementata a mano [18-21]
 
 Cerca le direzioni lungo cui i dati variano di più:
 
@@ -45,7 +45,7 @@ Cerca le direzioni lungo cui i dati variano di più:
 
 Servono 3 componenti per il 95% della varianza. Su PC1-PC2 le classi si sovrappongono: la PCA conserva la varianza, non la separazione tra classi, che non conosce.
 
-### k-means, implementato a mano [21-27]
+### k-means, implementato a mano [22-28]
 
 1. sceglie k punti a caso come centroidi;
 2. assegna ogni punto al centroide più vicino;
@@ -54,17 +54,17 @@ Servono 3 componenti per il 95% della varianza. Su PC1-PC2 le classi si sovrappo
 
 Con k = 2 ottiene ARI 0.018, sia su PC1-PC2 sia su tutte le feature: quasi come tirare a caso. Il motivo è che k-means cerca gruppi compatti e tondeggianti attorno a un centro, e le classi non hanno quella forma.
 
-### t-SNE [29-30]
+### t-SNE [30-31]
 
 Proietta i dati in 2D cercando di tenere vicini i punti che erano vicini. La `perplexity` (provata a 5, 30 e 70) indica all'incirca quanti vicini considerare. Nei grafici le classi occupano regioni quasi del tutto distinte. È uno strumento visivo: le distanze tra gruppi lontani non vanno interpretate.
 
-### DBSCAN [32-34]
+### DBSCAN [33-35]
 
 Unisce le zone dense: un punto è centrale se ha almeno `min_samples` punti (5, lui compreso) entro distanza `eps`. I punti isolati diventano rumore. Non richiede il numero di cluster e trova forme qualsiasi.
 
 Con `eps = 0.5` trova 12 cluster e ARI 0.668. I cluster sono quasi puri, ma ogni classe è divisa in più pezzi e questo abbassa l'ARI. Due cautele: il risultato cambia molto con `eps`, e 0.5 risulta il migliore in base all'ARI, cioè usando le etichette.
 
-## 3. Supervised learning [35-47]
+## 3. Supervised learning [36-49]
 
 **Cross-validation.** Il training è diviso in 5 parti: a turno si addestra su 4 e si valuta sulla quinta, poi si fa la media. Serve a scegliere gli iperparametri senza toccare il test. La `Pipeline` rifà lo scaling dentro ogni fold, evitando il leakage.
 
@@ -78,33 +78,31 @@ Con `eps = 0.5` trova 12 cluster e ARI 0.668. I cluster sono quasi puri, ma ogni
 | Naive Bayes | quasi nulla (solo `var_smoothing`, non toccato) | predefinito |
 | k-NN | `k`: più è grande, più il modello è semplice | 1 |
 
-### Logistic regression [37]
+### Logistic regression [38]
 
 Calcola una somma pesata delle feature e la trasforma in probabilità con la sigmoide. La frontiera è lineare.
 
 Il massimo in cross-validation è a `C = 1000`, ma si sceglie `C = 1`: il valore più piccolo entro una deviazione standard dal massimo. A prestazioni simili si preferisce il modello più semplice.
 
-### ID3, implementato a mano [40-42]
+### ID3, implementato a mano [41-43]
 
 A ogni nodo sceglie la feature con il maggiore *information gain*, cioè quella che riduce di più l'entropia (il disordine delle classi). Crea un ramo per ogni valore e ripete finché il nodo è puro o finiscono le feature. Ogni feature si usa al massimo una volta per percorso; se incontra un valore mai visto, risponde con la classe più frequente.
 
 ID3 è pensato per feature categoriche. Con numeri continui quasi ogni valore è unico, quindi nel test cade quasi sempre nel caso "mai visto" (accuracy circa 0.55, come la baseline). La soluzione è `KBinsDiscretizer`, che divide ogni feature in 6 intervalli con circa lo stesso numero di esempi: l'accuracy sale a 0.9946.
 
-> Il commento nella cella [42] descrive la versione senza discretizzazione, non quella finale.
-
-### Albero di scikit-learn [43]
+### Albero di scikit-learn [44]
 
 Usa CART con criterio entropia. A differenza di ID3 fa split binari su soglie (`variance <= 0.3`, per esempio), quindi gestisce direttamente i numeri continui e può riusare la stessa feature.
 
-### Gaussian Naive Bayes [45]
+### Gaussian Naive Bayes [46]
 
-Applica il teorema di Bayes con due ipotesi forti: dentro ogni classe le feature sono indipendenti e hanno distribuzione gaussiana. Probabilmente qui non reggono: `skewness` e `curtosis` hanno correlazione −0.79 (misurata su tutto il training) e alcune distribuzioni sono asimmetriche. È il modello peggiore, con 52 errori.
+Applica il teorema di Bayes con due ipotesi forti: dentro ogni classe le feature sono indipendenti e hanno distribuzione gaussiana. Probabilmente qui non reggono: `skewness` e `curtosis` hanno correlazione forte anche dentro le classi (−0.76 in classe 0, −0.90 in classe 1) e alcune distribuzioni sono asimmetriche. È il modello peggiore, con 52 errori.
 
-### k-NN [47]
+### k-NN [49]
 
 Non costruisce una formula: assegna a un nuovo punto la classe più comune tra i `k` esempi di training più vicini. Con `k = 1` copia la classe del vicino più prossimo. Di solito è una scelta a rischio di overfitting; qui funziona perché le classi sono localmente ben separate, come conferma la cross-validation (0.998).
 
-## 4. Valutazione [48-49]
+## 4. Valutazione [50-51]
 
 Precision, recall e F1 considerano positiva la classe 1:
 
@@ -140,7 +138,7 @@ La **baseline** risponde sempre con la classe più frequente (accuracy 0.548): �
 
 **Perché la regola "entro una deviazione standard" solo per la logistic?** È un'incoerenza del notebook: per gli altri modelli si prende il massimo della cross-validation. Applicarla anche a k-NN porterebbe a un `k` più grande.
 
-**La PCA aiuterebbe Naive Bayes?** Forse: rende le feature non correlate sull'insieme dei dati, ma non garantisce l'indipendenza dentro ogni classe. Non è stato provato.
+**La PCA aiuterebbe Naive Bayes?** Sì: in cross-validation l'accuracy passa da 0.841 a 0.977 [47]. La PCA rende le feature non correlate sull'insieme dei dati, ma non garantisce l'indipendenza dentro ogni classe.
 
 **Quali sono i limiti?** Un solo split, un test piccolo, solo quattro feature e dati raccolti in un'unica condizione. Le prestazioni su banconote o macchine diverse non sono garantite.
 
